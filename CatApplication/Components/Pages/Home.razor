@@ -1,0 +1,170 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using CatApplication.Models
+@using CatApplication.Services
+@inject ICatApiService CatApiService
+
+
+<PageTitle>Home</PageTitle>
+
+<h1>Cat Application</h1>
+
+<section>    
+    <h1>Buscador de gatos por raza</h1>
+    <p>
+        Selecciona una raza y un limite de resultados para consultar imagenes de gatos
+        que correspondan a esos criterios.
+    </p>
+</section>
+
+<section aria-labelledby="search-title">
+    <h2 id="search-title">Criterios de busqueda</h2>
+
+    @if (isLoadingBreeds)
+    {
+        <div>Cargando razas...</div>
+    }
+    else
+    {
+        <EditForm Model="searchModel" OnValidSubmit="SearchImagesAsync">
+            <div class="form-grid">
+                <div class="field">
+                    <label for="breed">Raza</label>
+                    <InputSelect id="breed" class="control" @bind-Value="searchModel.BreedId">
+                        <option value="">Selecciona una raza</option>
+                        @foreach (var breed in breeds)
+                        {
+                            <option value="@breed.Id">@breed.Name</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="field">
+                    <label for="limit">Limite</label>
+                    <InputNumber id="limit" class="control" @bind-Value="searchModel.Limit" min="1" />
+                </div>
+
+                <button class="button primary" type="submit" disabled="@isSearching">
+                    @(isSearching ? "Buscando..." : "Buscar imagenes")
+                </button>
+            </div>
+        </EditForm>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(validationMessage))
+    {
+        <div class="alert warning">@validationMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert error">@errorMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(resultMessage))
+    {
+        <div class="alert info">@resultMessage</div>
+    }
+</section>
+
+@if (isSearching)
+{
+    <div>Buscando imagenes...</div>
+}
+else if (hasSearched && images.Count == 0 && string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div>No se encontraron imagenes para la raza seleccionada.</div>
+}
+else if (images.Count > 0)
+{
+    <section class="image-grid" aria-label="Imagenes encontradas">
+        @foreach (var image in images)
+        {
+            <CatImageCard Image="image" />
+        }
+    </section>
+}
+
+@code {
+    private readonly SearchModel searchModel = new() { Limit = 3 };
+    private List<CatBreedDto> breeds = [];
+    private List<CatImageDto> images = [];
+    private bool isLoadingBreeds = true;
+    private bool isSearching;
+    private bool hasSearched;
+    private string? validationMessage;
+    private string? errorMessage;
+    private string? resultMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            breeds = await CatApiService.GetBreedsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"No fue posible cargar las razas. {ex.Message}";
+        }
+        finally
+        {
+            isLoadingBreeds = false;
+        }
+    }
+
+    private async Task SearchImagesAsync()
+    {
+        validationMessage = ValidateSearch();
+        errorMessage = null;
+        resultMessage = null;
+        images = [];
+
+        if (!string.IsNullOrWhiteSpace(validationMessage))
+        {
+            return;
+        }
+
+        try
+        {
+            isSearching = true;
+            hasSearched = true;
+            var foundImages = await CatApiService.GetImagesByBreedAsync(searchModel.BreedId!, searchModel.Limit);
+            images = foundImages.Take(searchModel.Limit).ToList();
+
+            if (images.Count > 0 && images.Count < searchModel.Limit)
+            {
+                resultMessage = $"Solicitaste {searchModel.Limit} imagenes, pero la API regreso {images.Count}. Se muestran las imagenes existentes.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"No fue posible buscar imagenes. {ex.Message}";
+        }
+        finally
+        {
+            isSearching = false;
+        }
+    }
+
+    private string? ValidateSearch()
+    {
+        if (string.IsNullOrWhiteSpace(searchModel.BreedId))
+        {
+            return "Selecciona una raza de gato.";
+        }
+
+        if (searchModel.Limit <= 0)
+        {
+            return "El limite debe ser mayor que 0.";
+        }
+
+        return null;
+    }
+
+    private sealed class SearchModel
+    {
+        public string? BreedId { get; set; }
+
+        public int Limit { get; set; }
+    }
+}

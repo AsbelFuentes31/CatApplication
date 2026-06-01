@@ -1,0 +1,14 @@
+﻿@using CatApplication.Models
+
+<artic class="cat-card">
+    <img src="@Image.Url" alt="Imagen de gato @Image.Id" loading="lazy"/>
+    <div class="cat-card-body">
+        <strong>Id: @Image.Id</strong>
+        <span>@Image.Width x @Image.Height px</span>
+    </div>
+</artic>
+
+@code {
+    [Parameter, EditorRequired]
+    public CatImageDto Image { get; set; } = default!;
+}
